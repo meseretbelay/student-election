@@ -1,44 +1,95 @@
-export interface Candidate {
-    id: number;
-    name: string;
-    votes: number;
+"use client";
+
+export type Candidate = {
+  id: number;
+  name: string;
+  description: string;
+  image: string;
+  votes: number;
+};
+
+export type User = {
+  username: string;
+  studentId: string; // optional for admin
+  password: string;
+  hasVoted: boolean;
+  isAdmin?: boolean;
+};
+
+// Default Candidates
+const candidatesData: Candidate[] = [
+  { id: 1, name: "Meseret", description: "Supports technology, coding clubs, and student innovation.", image: "/images/meseret.jpg", votes: 0 },
+  { id: 2, name: "Markon", description: "Focuses on student welfare, sports and community events.", image: "/images/markon.jpg", votes: 0 },
+  { id: 3, name: "Asu", description: "Aims to improve academic resources and student support.", image: "/images/asu.jpg", votes: 0 },
+];
+
+// Default Users (students + admin)
+const usersData: User[] = [
+  { username: "student1", studentId: "MAU1401", password: "12345", hasVoted: false },
+  { username: "student2", studentId: "MAU1402", password: "12345", hasVoted: false },
+  { username: "student3", studentId: "MAU1403", password: "12345", hasVoted: false },
+  { username: "admin", studentId: "", password: "admin123", hasVoted: false, isAdmin: true },
+];
+
+function isBrowser() {
+  return typeof window !== "undefined";
+}
+
+// --- Candidates ---
+export function loadCandidates(): Candidate[] {
+  if (!isBrowser()) return candidatesData;
+  const stored = localStorage.getItem("candidates");
+  return stored ? JSON.parse(stored) : candidatesData;
+}
+
+export function saveCandidates(candidates: Candidate[]) {
+  if (!isBrowser()) return;
+  localStorage.setItem("candidates", JSON.stringify(candidates));
+}
+
+// --- Users ---
+export function loadUsers(): User[] {
+  if (!isBrowser()) return usersData;
+  const stored = localStorage.getItem("users");
+
+  if (!stored) {
+    localStorage.setItem("users", JSON.stringify(usersData));
+    return usersData;
   }
-  
-  const CAND_KEY = "se_candidates";
-  const VOTED_IDS_KEY = "se_voted_ids";
-  const ADMIN_KEY = "se_admin_user";
-  
-  export function loadCandidates(): Candidate[] {
-    const raw = localStorage.getItem("se_candidates"); // top-level code
-    if (raw) return JSON.parse(raw) as Candidate[];
-    return [
-      { id: 1, name: "Alice", votes: 0 },
-      { id: 2, name: "Bob", votes: 0 },
-      { id: 3, name: "Charlie", votes: 0 },
-    ];
+
+  return JSON.parse(stored);
+}
+
+export function saveUsers(users: User[]) {
+  if (!isBrowser()) return;
+  localStorage.setItem("users", JSON.stringify(users));
+}
+
+// --- Reset election ---
+export function resetElection(adminPassword?: string) {
+  if (!isBrowser()) return;
+
+  const adminUser = usersData.find(u => u.isAdmin);
+  if (!adminUser) {
+    alert("No admin user found!");
+    return;
   }
-  
-  export function saveCandidates(cands: Candidate[]) {
-    localStorage.setItem(CAND_KEY, JSON.stringify(cands));
+
+  if (adminPassword && adminPassword !== adminUser.password) {
+    alert("Incorrect admin password ❌");
+    return;
   }
-  
-  export function loadVotedIds(): string[] {
-    const raw = localStorage.getItem(VOTED_IDS_KEY);
-    if (raw) return JSON.parse(raw) as string[];
-    return [];
-  }
-  
-  export function saveVotedIds(ids: string[]) {
-    localStorage.setItem(VOTED_IDS_KEY, JSON.stringify(ids));
-  }
-  
-  export function saveAdmin(username: string, password: string) {
-    localStorage.setItem(ADMIN_KEY, JSON.stringify({ username, password }));
-  }
-  
-  export function loadAdmin(): { username: string; password: string } | null {
-    const raw = localStorage.getItem(ADMIN_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw);
-  }
-  
+
+  saveCandidates(JSON.parse(JSON.stringify(candidatesData)));
+  saveUsers(JSON.parse(JSON.stringify(usersData)));
+  localStorage.removeItem("currentUser");
+  localStorage.removeItem("admin");
+  alert("Election has been reset!");
+}
+
+// --- Logout ---
+export function logout() {
+  if (!isBrowser()) return;
+  localStorage.removeItem("currentUser");
+  localStorage.removeItem("admin");
+}

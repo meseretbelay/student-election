@@ -1,15 +1,17 @@
+// app/layout.tsx
 import './globals.css';
-import { ReactNode } from 'react';
+import React from "react";
 
 export const metadata = {
-  title: 'Student Election',
-  description: 'Student Election App with Next.js',
+  title: "Student Election",
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body>{children}</body>
+    <html lang="en">     
+      <body>
+        <div className="container">{children}</div>
+      </body>
     </html>
   );
 }

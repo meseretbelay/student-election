@@ -1,224 +1,147 @@
 "use client";
+
 import { useState, useEffect } from "react";
-import { Bar } from "react-chartjs-2";
-import {
-  Chart as ChartJS,
-  CategoryScale,
-  LinearScale,
-  BarElement,
-  Title,
-  Tooltip,
-  Legend,
-  ChartOptions,
-} from "chart.js";
-import ChartDataLabels from "chartjs-plugin-datalabels";
+import { useRouter } from "next/navigation";
+import { loadUsers, User } from "../lib/storage";
 
-ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, ChartDataLabels);
+export default function LoginPage() {
+  const [username, setUsername] = useState<string>(""); 
+  const [studentId, setStudentId] = useState<string>(""); 
+  const [password, setPassword] = useState<string>(""); 
+  const [animate, setAnimate] = useState(false);
+  const [hover, setHover] = useState(false);
+  const [users, setUsers] = useState<User[]>([]);
+  const router = useRouter();
 
-type Candidate = "Alice" | "Bob" | "Charlie";
-
-interface User {
-  username: string;
-  password: string;
-  hasVoted: boolean;
-}
-
-interface CandidateProfile {
-  name: string;
-  description: string;
-  photoUrl: string;
-}
-
-interface VoteRecord {
-  candidate: Candidate;
-  username: string;
-  date: string;
-}
-
-export default function ElectionPage() {
-  const [votes, setVotes] = useState<Record<Candidate, number>>({
-    Alice: 0,
-    Bob: 0,
-    Charlie: 0,
-  });
-
-  const [voteRecords, setVoteRecords] = useState<VoteRecord[]>([]);
-  const [winner, setWinner] = useState("Waiting for all voters...");
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [formData, setFormData] = useState({ username: "", password: "" });
-
-  const defaultUsers: User[] = [
-    { username: "user1", password: "pass1", hasVoted: false },
-    { username: "user2", password: "pass2", hasVoted: false },
-    { username: "user3", password: "pass3", hasVoted: false },
-  ];
-
-  const [users, setUsers] = useState<User[]>(defaultUsers);
-
-  const candidateProfiles: Record<Candidate, CandidateProfile> = {
-    Alice: { name: "Alice", description: "Supports green initiatives.", photoUrl: "/images/alice.jpg" },
-    Bob: { name: "Bob", description: "Focuses on student welfare.", photoUrl: "/images/bob.jpg" },
-    Charlie: { name: "Charlie", description: "Improves academic resources.", photoUrl: "/images/charlie.jpg" },
-  };
-
-  // Load from localStorage
   useEffect(() => {
-    const storedVotes = localStorage.getItem("votes");
-    const storedUsers = localStorage.getItem("users");
-    const storedRecords = localStorage.getItem("voteRecords");
+    setAnimate(true);
+    const loadedUsers = loadUsers();
 
-    if (storedVotes) setVotes(JSON.parse(storedVotes));
-    if (storedUsers) setUsers(JSON.parse(storedUsers));
-    if (storedRecords) setVoteRecords(JSON.parse(storedRecords));
+    const fixedUsers = loadedUsers.map(u => ({
+      username: u.username || "",
+      studentId: u.studentId || "",
+      password: u.password || "",
+      hasVoted: u.hasVoted || false,
+      isAdmin: u.isAdmin || false,
+    }));
 
-    if (storedVotes && storedUsers) {
-      const votesObj = JSON.parse(storedVotes);
-      const usersArr = JSON.parse(storedUsers);
-      const totalVoters = usersArr.length;
-      const votedCount = usersArr.filter((u: User) => u.hasVoted).length;
-      if (votedCount === totalVoters) calculateWinner(votesObj);
-    }
+    setUsers(fixedUsers);
   }, []);
 
-  // Save votes/users/records and recalc winner
-  useEffect(() => {
-    localStorage.setItem("votes", JSON.stringify(votes));
-    localStorage.setItem("users", JSON.stringify(users));
-    localStorage.setItem("voteRecords", JSON.stringify(voteRecords));
+  function validMAU(id: string) {
+    if (!id.toUpperCase().startsWith("MAU")) return false;
+    const num = parseInt(id.toUpperCase().replace("MAU", ""));
+    return num >= 1400 && num <= 1500;
+  }
 
-    const totalVoters = users.length;
-    const votedCount = users.filter(u => u.hasVoted).length;
+  function handleLogin() {
+    const trimmedUsername = username.trim().toLowerCase();
+    const trimmedStudentId = studentId.trim().toUpperCase();
+    const trimmedPassword = password.trim();
 
-    if (votedCount === totalVoters) calculateWinner(votes);
-    else setWinner("Waiting for all voters...");
-  }, [votes, users, voteRecords]);
+    // Admin bypass MAU check
+    if (trimmedUsername !== "admin" && !validMAU(trimmedStudentId)) {
+      alert("You are not a valid MAU student ❌");
+      return;
+    }
 
-  const handleLogin = () => {
     const user = users.find(
-      (u) => u.username === formData.username && u.password === formData.password
+      (u) =>
+        u.username.trim().toLowerCase() === trimmedUsername &&
+        (u.studentId?.trim().toUpperCase() === trimmedStudentId || u.isAdmin) &&
+        u.password.trim() === trimmedPassword
     );
-    if (!user) { alert("Invalid username or password"); return; }
-    setCurrentUser(user);
-  };
 
-  const castVote = (candidate: Candidate) => {
-    if (!currentUser) return;
-    if (currentUser.hasVoted) { alert("You already voted!"); return; }
+    if (!user) {
+      alert("Invalid login ❌");
+      return;
+    }
 
-    const updatedVotes = { ...votes, [candidate]: votes[candidate] + 1 };
-    setVotes(updatedVotes);
-
-    const updatedUsers = users.map((u) =>
-      u.username === currentUser.username ? { ...u, hasVoted: true } : u
-    );
-    setUsers(updatedUsers);
-
-    const newRecord: VoteRecord = { candidate, username: currentUser.username, date: new Date().toLocaleString() };
-    setVoteRecords([...voteRecords, newRecord]);
-
-    setCurrentUser({ ...currentUser, hasVoted: true });
-    alert("Vote submitted!");
-  };
-
-  const calculateWinner = (votesObj: Record<Candidate, number>) => {
-    const maxVotes = Math.max(...Object.values(votesObj));
-    const winners = (Object.keys(votesObj) as Candidate[]).filter(c => votesObj[c] === maxVotes);
-    if (winners.length === 1) setWinner(winners[0]);
-    else setWinner("Tie");
-  };
-
-  const resetElection = () => {
-    if (!confirm("Are you sure you want to reset the election?")) return;
-    setVotes({ Alice: 0, Bob: 0, Charlie: 0 });
-    setUsers(defaultUsers);
-    setVoteRecords([]);
-    setCurrentUser(null);
-    setWinner("Waiting for all voters...");
-    localStorage.removeItem("votes");
-    localStorage.removeItem("users");
-    localStorage.removeItem("voteRecords");
-  };
-
-  // Chart colors highlight winner in green, tie in yellow
-  const chartColors = Object.keys(votes).map((c) => {
-    if (winner === "Tie") return "yellow";
-    return c === winner ? "green" : "#1f77b4";
-  });
-
-  const chartData = {
-    labels: Object.keys(votes),
-    datasets: [{ label: "Votes", data: Object.values(votes), backgroundColor: chartColors }],
-  };
-
-  const chartOptions: ChartOptions<"bar"> = {
-    responsive: true,
-    plugins: {
-      legend: { display: false },
-      datalabels: {
-        color: "black",
-        anchor: "end",
-        align: "end",
-        font: { weight: "bold", size: 14 },
-      },
-    },
-    animation: { duration: 800 },
-  };
+    localStorage.setItem("currentUser", JSON.stringify(user));
+    if (user.isAdmin) localStorage.setItem("admin", "true");
+    router.push("/vote");
+  }
 
   return (
-    <main style={{ padding: 40, fontFamily: "Arial" }}>
-      <h1>🗳 Student Election</h1>
-      <h2>Winner: {winner}</h2>
-
-      <button
-        onClick={resetElection}
-        style={{ marginBottom: 20, padding: "8px 16px", backgroundColor: "red", color: "white", border: "none", cursor: "pointer" }}
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "center",
+        alignItems: "center",
+        height: "100vh",
+        background: "radial-gradient(circle at top left, #1a2a6c, #b21f1f, #fdbb2d)",
+      }}
+    >
+      <div
+        onMouseEnter={() => setHover(true)}
+        onMouseLeave={() => setHover(false)}
+        style={{
+          background: "rgba(255,255,255,0.95)",
+          padding: "60px 100px",
+          borderRadius: "18px",
+          boxShadow: hover
+            ? "0 25px 60px rgba(0,0,0,0.45)"
+            : "0 12px 35px rgba(0,0,0,0.25)",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          minWidth: "500px",
+          maxWidth: "90%",
+          opacity: animate ? 1 : 0,
+          transform: animate
+            ? hover
+              ? "translateY(-10px) scale(1.05)"
+              : "translateY(0) scale(1)"
+            : "translateY(-30px) scale(0.95)",
+          transition: "all 0.4s ease",
+        }}
       >
-        Reset Election
-      </button>
-
-      {!currentUser ? (
-        <div>
-          <h3>Login to Vote</h3>
-          <input type="text" placeholder="Username" value={formData.username} onChange={(e) => setFormData({ ...formData, username: e.target.value })} style={{ padding: 10, margin: 5 }} />
-          <br />
-          <input type="password" placeholder="Password" value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} style={{ padding: 10, margin: 5 }} />
-          <br />
-          <button onClick={handleLogin} style={{ padding: "10px 20px", marginTop: 10 }}>Login</button>
-        </div>
-      ) : (
-        <div>
-          <h3>Welcome, {currentUser.username}</h3>
-          {currentUser.hasVoted ? <p style={{ color: "green", fontWeight: "bold" }}>You have already voted ✔</p> : <p>You can vote for ONE candidate</p>}
-
-          <div style={{ marginTop: 20 }}>
-            {(["Alice", "Bob", "Charlie"] as Candidate[]).map((c) => {
-              const profile = candidateProfiles[c];
-              return (
-                <div key={c} style={{ marginBottom: 20, border: "1px solid #ccc", padding: 10 }}>
-                  <h4>{profile.name}</h4>
-                  <img src={profile.photoUrl} alt={profile.name} width={120} />
-                  <p style={{ fontStyle: "italic" }}>{profile.description}</p>
-                  <p>Votes: {votes[c]}</p>
-                  <button disabled={currentUser.hasVoted} onClick={() => castVote(c)} style={{ padding: "6px 14px", marginTop: 5, backgroundColor: currentUser.hasVoted ? "gray" : "blue", color: "white" }}>
-                    {currentUser.hasVoted ? "Already Voted" : "Vote"}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-
-          <h3>{users.filter(u => u.hasVoted).length} / {users.length} voted</h3>
-
-          <h4>Vote History:</h4>
-          <ul>
-            {voteRecords.map((v, i) => <li key={i}>{v.username} voted for {v.candidate} at {v.date}</li>)}
-          </ul>
-
-          <div style={{ maxWidth: 400, marginTop: 40 }}>
-            <Bar data={chartData} options={chartOptions} plugins={[ChartDataLabels]} />
-          </div>
-        </div>
-      )}
-    </main>
+        <img
+          src="/images/mau.png"
+          alt="MAU Logo"
+          width={180}
+          height={180}
+          style={{ marginBottom: "25px", borderRadius: "50%", transition: "transform 0.3s" }}
+          onMouseEnter={(e) => (e.currentTarget.style.transform = "scale(1.1)")}
+          onMouseLeave={(e) => (e.currentTarget.style.transform = "scale(1)")}
+        />
+        <h1 style={{ marginBottom: "15px", color: "#0d47a1", fontSize: "3rem", fontWeight: 800, textAlign: "center" }}>
+          Student Election
+        </h1>
+        <h2 style={{ marginBottom: "40px", color: "#444", fontWeight: 500, fontSize: "1.6rem", textAlign: "center" }}>
+          Login to Vote
+        </h2>
+        <input
+          placeholder="Username"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          style={{ padding: "18px", width: "100%", marginBottom: "20px", borderRadius: "10px", border: "1px solid #bbb", fontSize: "1.2rem", boxSizing: "border-box" }}
+        />
+        <input
+          placeholder="Student ID (MAU1400 - MAU1500)"
+          value={studentId}
+          onChange={(e) => setStudentId(e.target.value)}
+          style={{ padding: "18px", width: "100%", marginBottom: "20px", borderRadius: "10px", border: "1px solid #bbb", fontSize: "1.2rem", boxSizing: "border-box" }}
+        />
+        <input
+          placeholder="Password"
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          style={{ padding: "18px", width: "100%", marginBottom: "30px", borderRadius: "10px", border: "1px solid #bbb", fontSize: "1.2rem", boxSizing: "border-box" }}
+        />
+        <button
+          onClick={handleLogin}
+          style={{ width: "100%", padding: "18px", boxSizing: "border-box", background: "#0d47a1", color: "white", fontWeight: 700, fontSize: "1.3rem", border: "none", borderRadius: "10px", cursor: "pointer", transition: "all 0.3s ease" }}
+          onMouseOver={(e) => (e.currentTarget.style.background = "#093171")}
+          onMouseOut={(e) => (e.currentTarget.style.background = "#0d47a1")}
+        >
+          Login
+        </button>
+        <p style={{ marginTop: "25px", fontSize: "1.2rem" }}>
+          Don’t have an account? <a href="/register" style={{ color: "#0d47a1", fontWeight: 600 }}>Register here</a>
+        </p>
+      </div>
+    </div>
   );
 }
